@@ -1,0 +1,639 @@
+Practical 1.2: Boat Production Planning using the Simplex Method (LPP)
+
+from scipy.optimize import linprog
+
+# Objective function
+# Negative values because linprog minimizes by default
+c = [-4000, -2000, -5000]
+
+# Resource constraints
+A = [
+    [12, 7, 9],
+    [22, 18, 16],
+    [2, 4, 3]
+]
+
+# Available resources
+b = [1260, 19008, 396]
+
+# Non-negative bounds
+bounds = [(0, None), (0, None), (0, None)]
+
+# Solve the LPP
+result = linprog(
+    c,
+    A_ub=A,
+    b_ub=b,
+    bounds=bounds,
+    method="highs"
+)
+
+if result.success:
+
+    row_boat, canoe, kayak = result.x
+
+    # Calculate resource utilization
+    labor_used = 12*row_boat + 7*canoe + 9*kayak
+    wood_used = 22*row_boat + 18*canoe + 16*kayak
+    screws_used = 2*row_boat + 4*canoe + 3*kayak
+
+    print("Optimal Production Plan")
+    print("Row Boats:", round(row_boat))
+    print("Canoes:", round(canoe))
+    print("Kayaks:", round(kayak))
+
+    print(f"Maximum Revenue: Rs. {-result.fun:,.2f}")
+
+    print("\nResource Utilization")
+
+    print("Labor Used:", labor_used)
+    print("Unused Labor:", 1260-labor_used)
+
+    print("Wood Used:", wood_used)
+    print("Unused Wood:", 19008-wood_used)
+
+    print("Screws Used:", screws_used)
+    print("Unused Screws:", 396-screws_used)
+
+else:
+    print("No optimal solution found.")
+    print(result.message)
+
+======================================================================
+Practical 1.3: Four-Year Investment Planning using the Transportation Problem (VAM)
+======================================================================
+
+import numpy as np
+from scipy.optimize import linprog
+
+# Returns for five investment types over four years
+returns = np.array([
+    [0.80, 0.90, 0.60, 0.75, 1.00],
+    [0.55, 0.65, 0.40, 0.60, 0.50],
+    [0.30, 0.25, 0.30, 0.50, 0.20],
+    [0.15, 0.12, 0.25, 0.35, 0.10]
+])
+
+# Available capital for each year
+available = np.array([500, 600, 750, 800])
+
+# Maximum investment in each category
+maximum = np.array([750, 600, 500, 800, 1000])
+
+# Convert maximization into minimization
+c = -returns.flatten()
+
+# Yearly capital equality constraints
+A_eq = np.zeros((4, 20))
+
+for i in range(4):
+    A_eq[i, i*5:(i+1)*5] = 1
+
+# Investment category upper-bound constraints
+A_ub = np.zeros((5, 20))
+
+for j in range(5):
+    for i in range(4):
+        A_ub[j, i*5+j] = 1
+
+# Solve the optimization problem
+result = linprog(
+    c,
+    A_ub=A_ub,
+    b_ub=maximum,
+    A_eq=A_eq,
+    b_eq=available,
+    bounds=(0, None),
+    method="highs"
+)
+
+if result.success:
+
+    allocation = result.x.reshape(4, 5)
+
+    print("\nOptimal Investment Allocation (Rs. in 000s)")
+
+    print("Year       A       B       C       D       E")
+
+    for i, row in enumerate(allocation):
+        print(
+            f"Year {i+1}:",
+            *(f"{value:.0f}" for value in row)
+        )
+
+    print("\nTotal Investment by Type:")
+
+    print(allocation.sum(axis=0))
+
+    print(
+        f"\nMaximum Net Return: "
+        f"Rs. {-result.fun*1000:,.0f}"
+    )
+
+    print(
+        f"Total Capital Invested: "
+        f"Rs. {available.sum()*1000:,.0f}"
+    )
+
+    print(
+        f"Final Amount Including Principal: "
+        f"Rs. {(available.sum()-result.fun)*1000:,.0f}"
+    )
+
+else:
+    print("No optimal solution found.")
+    print(result.message)
+
+======================================================================
+Practical 2.2: Six-Job, Two-Machine Sequencing using Johnson's Rule
+======================================================================
+
+from itertools import permutations
+
+# Processing times
+machine_1 = {
+    1: 5, 2: 9, 3: 4,
+    4: 7, 5: 8, 6: 6
+}
+
+machine_2 = {
+    1: 7, 2: 4, 3: 8,
+    4: 3, 5: 9, 6: 5
+}
+
+remaining_jobs = set(machine_1)
+
+front = []
+back = []
+
+# Apply Johnson's Rule
+while remaining_jobs:
+
+    candidates = []
+
+    for job in remaining_jobs:
+        candidates.append((machine_1[job], job, 1))
+        candidates.append((machine_2[job], job, 2))
+
+    processing_time, job, machine = min(candidates)
+
+    if machine == 1:
+        front.append(job)
+    else:
+        back.append(job)
+
+    remaining_jobs.remove(job)
+
+sequence = front + back[::-1]
+
+
+# Generate processing schedule
+def build_schedule(job_sequence):
+
+    end_1 = 0
+    end_2 = 0
+    schedule = []
+
+    for job in job_sequence:
+
+        start_1 = end_1
+        end_1 = start_1 + machine_1[job]
+
+        start_2 = max(end_1, end_2)
+        end_2 = start_2 + machine_2[job]
+
+        schedule.append(
+            (job, start_1, end_1, start_2, end_2)
+        )
+
+    return schedule, end_2
+
+
+schedule, elapsed_time = build_schedule(sequence)
+
+print("Optimal job sequence:",
+      " -> ".join(map(str, sequence)))
+
+print("\nPROCESSING SCHEDULE (HOURS)")
+
+print(
+    f"{'Job':<6}"
+    f"{'M1 Start':>10}"
+    f"{'M1 Finish':>12}"
+    f"{'M2 Start':>10}"
+    f"{'M2 Finish':>12}"
+)
+
+for job, s1, e1, s2, e2 in schedule:
+
+    print(
+        f"{job:<6}"
+        f"{s1:>10}"
+        f"{e1:>12}"
+        f"{s2:>10}"
+        f"{e2:>12}"
+    )
+
+# Idle time
+idle_1 = elapsed_time - sum(machine_1.values())
+idle_2 = elapsed_time - sum(machine_2.values())
+
+print("\nMinimum total elapsed time:",
+      elapsed_time, "hours")
+
+print("Machine I idle time:", idle_1, "hours")
+print("Machine II idle time:", idle_2, "hours")
+
+
+# Verify against every possible sequence
+verified_minimum = min(
+    build_schedule(order)[1]
+    for order in permutations(machine_1)
+)
+
+print("\nMinimum from exhaustive verification:",
+      verified_minimum, "hours")
+
+print("Optimality verified:",
+      elapsed_time == verified_minimum)
+
+
+======================================================================
+Practical 3.2: Public Telephone Booth Analysis using the M/M/1 Queueing Model
+======================================================================
+
+# Mean inter-arrival and service times
+mean_interarrival_minutes = 10
+mean_service_minutes = 3
+
+# Convert into hourly rates
+arrival_rate = 60 / mean_interarrival_minutes
+service_rate = 60 / mean_service_minutes
+
+if arrival_rate >= service_rate:
+    raise ValueError(
+        "The M/M/1 system is not stable."
+    )
+
+# Utilization factor
+rho = arrival_rate / service_rate
+
+# (a) Probability of waiting
+probability_of_waiting = rho
+
+# (b) Average queue length
+Lq = rho**2 / (1 - rho)
+
+probability_queue_nonempty = rho**2
+
+average_nonempty_queue_length = (
+    Lq / probability_queue_nonempty
+)
+
+# (c) Find arrival rate for 3-minute waiting
+target_wait_hours = 3 / 60
+
+required_arrival_rate = (
+    target_wait_hours * service_rate**2
+    / (1 + target_wait_hours * service_rate)
+)
+
+flow_increase = required_arrival_rate - arrival_rate
+
+percentage_increase = (
+    flow_increase / arrival_rate * 100
+)
+
+new_mean_interarrival_minutes = (
+    60 / required_arrival_rate
+)
+
+# (d) Fraction of time telephone is busy
+fraction_of_day_in_use = rho
+
+# Display results
+print("TELEPHONE BOOTH QUEUEING MODEL")
+
+print(f"Arrival rate: {arrival_rate:.2f} customers/hour")
+print(f"Service rate: {service_rate:.2f} customers/hour")
+
+print("\n(a) Probability that an arriving customer has to wait")
+print(f"{probability_of_waiting:.4f}")
+
+print("\n(b) Average length of a non-empty queue")
+
+print(f"Average queue length (Lq): {Lq:.4f}")
+
+print(f"Probability queue is non-empty: "
+      f"{probability_queue_nonempty:.4f}")
+
+print(f"Conditional average queue length: "
+      f"{average_nonempty_queue_length:.4f}")
+
+print("\n(c) Customer-flow increase needed for Wq = 3 minutes")
+
+print(f"Required arrival rate: {required_arrival_rate:.2f}")
+
+print(f"Increase in flow: {flow_increase:.2f} customers/hour")
+
+print(f"Percentage increase: {percentage_increase:.2f}%")
+
+print(f"New mean inter-arrival time: "
+      f"{new_mean_interarrival_minutes:.2f} minutes")
+
+print("\n(d) Fraction of the day the telephone is in use")
+
+print(f"{fraction_of_day_in_use:.4f}")
+
+print(f"Percentage: {fraction_of_day_in_use * 100:.2f}%")
+
+======================================================================
+Practical 3.3: Inventory Optimization using the EOQ Model with Planned Backordering
+======================================================================
+
+import math
+
+# Given data
+annual_demand = 10000
+ordering_cost = 10
+unit_price = 20
+
+holding_rate = 0.20
+backorder_rate = 0.25
+
+# Annual costs per unit
+holding_cost = holding_rate * unit_price
+
+backorder_cost = backorder_rate * unit_price
+
+
+# EOQ with planned shortages
+order_quantity = math.sqrt(
+    (2 * ordering_cost * annual_demand *
+     (holding_cost + backorder_cost))
+    / (holding_cost * backorder_cost)
+)
+
+maximum_inventory = (
+    order_quantity * backorder_cost
+    / (holding_cost + backorder_cost)
+)
+
+maximum_backorder = (
+    order_quantity * holding_cost
+    / (holding_cost + backorder_cost)
+)
+
+
+# Annual relevant costs with backordering
+annual_ordering_cost = (
+    ordering_cost * annual_demand / order_quantity
+)
+
+annual_holding_cost = (
+    holding_cost * maximum_inventory**2
+    / (2 * order_quantity)
+)
+
+annual_shortage_cost = (
+    backorder_cost * maximum_backorder**2
+    / (2 * order_quantity)
+)
+
+total_cost_with_backordering = (
+    annual_ordering_cost
+    + annual_holding_cost
+    + annual_shortage_cost
+)
+
+
+# EOQ without backordering
+order_quantity_without_backorder = math.sqrt(
+    2 * ordering_cost * annual_demand / holding_cost
+)
+
+total_cost_without_backordering = (
+    ordering_cost * annual_demand
+    / order_quantity_without_backorder
+    +
+    holding_cost * order_quantity_without_backorder / 2
+)
+
+
+# Annual saving
+annual_saving = (
+    total_cost_without_backordering
+    - total_cost_with_backordering
+)
+
+
+# Display results
+print("EOQ MODEL WITH PLANNED BACKORDERING")
+
+print(f"Annual holding cost per unit: Rs. {holding_cost:.2f}")
+
+print(f"Annual backorder cost per unit: Rs. {backorder_cost:.2f}")
+
+print(f"Optimal order quantity: {order_quantity:.2f} units")
+
+print(f"Maximum backorder quantity: {maximum_backorder:.2f} units")
+
+print(f"Maximum inventory quantity: {maximum_inventory:.2f} units")
+
+
+print("\nANNUAL RELEVANT COST WITH BACKORDERING")
+
+print(f"Ordering cost: Rs. {annual_ordering_cost:.2f}")
+
+print(f"Holding cost: Rs. {annual_holding_cost:.2f}")
+
+print(f"Backorder cost: Rs. {annual_shortage_cost:.2f}")
+
+print(f"Total relevant cost: Rs. {total_cost_with_backordering:.2f}")
+
+
+print("\nWITHOUT BACKORDERING")
+
+print(f"EOQ: {order_quantity_without_backorder:.2f} units")
+
+print(f"Total relevant cost: Rs. {total_cost_without_backordering:.2f}")
+
+
+print("\nDECISION")
+
+print(f"Annual cost saving from backordering: Rs. {annual_saving:.2f}")
+
+if annual_saving > 0:
+    print("Backordering is recommended.")
+else:
+    print("Backordering is not recommended.")
+
+======================================================================
+Practical 4.2: Quadratic Programming Optimization using Wolfe's Method
+======================================================================
+
+import numpy as np
+from itertools import combinations
+
+# Original maximization objective
+def objective(x):
+    x1, x2 = x
+
+    return (
+        4*x1 + 6*x2
+        - 2*x1**2
+        - 2*x1*x2
+        - 2*x2**2
+    )
+
+
+# Hessian matrix
+H = np.array([
+    [4.0, 2.0],
+    [2.0, 4.0]
+])
+
+# Objective coefficient vector
+c = np.array([4.0, 6.0])
+
+
+# Constraints: A*x <= b
+A = np.array([
+    [1.0, 2.0],
+    [-1.0, 0.0],
+    [0.0, -1.0]
+])
+
+b = np.array([2.0, 0.0, 0.0])
+
+constraint_names = [
+    "x1 + 2*x2 = 2",
+    "x1 = 0",
+    "x2 = 0"
+]
+
+tolerance = 1e-8
+
+candidates = []
+
+
+# Enumerate active sets
+for number_active in range(len(b) + 1):
+
+    for active_set in combinations(
+        range(len(b)), number_active
+    ):
+
+        if active_set:
+            A_active = A[list(active_set)]
+            b_active = b[list(active_set)]
+
+        else:
+            A_active = np.empty((0, 2))
+            b_active = np.empty(0)
+
+        # Construct KKT matrix
+        kkt_matrix = np.block([
+            [H, A_active.T],
+            [A_active, np.zeros(
+                (number_active, number_active)
+            )]
+        ])
+
+        rhs = np.concatenate([c, b_active])
+
+        try:
+            solution = np.linalg.solve(
+                kkt_matrix, rhs
+            )
+
+        except np.linalg.LinAlgError:
+            continue
+
+        if not np.allclose(
+            kkt_matrix @ solution,
+            rhs,
+            atol=tolerance
+        ):
+            continue
+
+        x = solution[:2]
+        multipliers = solution[2:]
+
+        # Check primal feasibility
+        feasible = np.all(
+            A @ x <= b + tolerance
+        )
+
+        # Check dual feasibility
+        dual_feasible = np.all(
+            multipliers >= -tolerance
+        )
+
+        if feasible and dual_feasible:
+            candidates.append(
+                (objective(x), x, active_set, multipliers)
+            )
+
+
+# Select the best feasible solution
+if not candidates:
+    raise RuntimeError("No feasible KKT solution found.")
+
+maximum_z, optimal_x, active_set, multipliers = max(
+    candidates,
+    key=lambda item: item[0]
+)
+
+
+# Display results
+print("QUADRATIC PROGRAMMING - KKT SOLUTION")
+
+print(f"Optimal x1: {optimal_x[0]:.6f}")
+print(f"Optimal x2: {optimal_x[1]:.6f}")
+
+print(f"Maximum value of Z: {maximum_z:.6f}")
+
+print("\nACTIVE CONSTRAINTS AND MULTIPLIERS")
+
+if active_set:
+
+    for index, multiplier in zip(
+        active_set, multipliers
+    ):
+        print(
+            f"{constraint_names[index]} | "
+            f"Multiplier = {multiplier:.6f}"
+        )
+
+else:
+    print("No inequality constraint is active.")
+
+
+# Feasibility check
+print("\nFEASIBILITY CHECK")
+
+print(
+    f"x1 + 2*x2 = "
+    f"{optimal_x[0] + 2*optimal_x[1]:.6f}"
+)
+
+print("x1 >= 0:", optimal_x[0] >= -tolerance)
+print("x2 >= 0:", optimal_x[1] >= -tolerance)
+
+
+# Stationarity check
+stationarity = (
+    H @ optimal_x - c
+    + A[list(active_set)].T @ multipliers
+)
+
+print(
+    "Stationarity residual:",
+    np.linalg.norm(stationarity)
+)
+
+print(
+    "KKT solution verified:",
+    np.linalg.norm(stationarity) <= 1e-7
+)
